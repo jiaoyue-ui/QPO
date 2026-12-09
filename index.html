@@ -427,6 +427,20 @@ body.exclude-mode .cart-float{display:none !important}
 .cart-batch-bar .cbb-set button{padding:5px 10px;border-radius:6px;border:none;background:#7c3aed;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .12s}
 .cart-batch-bar .cbb-set button:hover:not(:disabled){background:#6d28d9;transform:translateY(-1px)}
 .cart-batch-bar .cbb-set button:disabled{opacity:.5;cursor:not-allowed}
+/* ===== 批量折扣控件 ===== */
+.cart-batch-bar .cbb-disc{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.cart-batch-bar .cbb-disc .cbb-disc-lbl{font-size:11.5px;color:#b45309;font-weight:800;white-space:nowrap}
+.cart-batch-bar .cbb-disc>button{padding:5px 9px;border-radius:8px;border:1px solid #fcd34d;background:#fff;font-size:12px;font-weight:800;color:#b45309;cursor:pointer;font-family:inherit;transition:all .12s;line-height:1.4;white-space:nowrap}
+.cart-batch-bar .cbb-disc>button:hover:not(:disabled){background:#f59e0b;color:#fff;border-color:#f59e0b;transform:translateY(-1px)}
+.cart-batch-bar .cbb-disc>button:disabled{opacity:.4;cursor:not-allowed}
+.cart-batch-bar .cbb-disc .cbb-set{background:#fff;border-color:#fcd34d}
+.cart-batch-bar .cbb-disc .cbb-set span{color:#b45309}
+.cart-batch-bar .cbb-disc .cbb-set input{color:#b45309}
+.cart-batch-bar .cbb-disc .cbb-set button{background:#f59e0b;color:#fff}
+.cart-batch-bar .cbb-disc .cbb-set button:hover:not(:disabled){background:#d97706}
+.cart-item-subtotal .cp-disc-badge{display:inline-block;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;font-size:9px;font-weight:800;padding:0 5px;border-radius:6px;margin:0 3px;letter-spacing:.3px;vertical-align:middle;line-height:15px}
+.cart-item-subtotal.discounted .sub-amount{color:#d97706}
+.cart-item-subtotal.discounted::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#f59e0b,#d97706);border-radius:0 3px 3px 0}
 .cart-batch-bar .cbb-close{background:none;border:none;color:#a78bfa;font-size:16px;cursor:pointer;padding:4px 6px;border-radius:6px;margin-left:auto;line-height:1;transition:all .12s}
 .cart-batch-bar .cbb-close:hover{color:#7c3aed;background:rgba(124,58,237,.1)}
 .cart-item .cart-item-batch{display:none;width:28px;height:28px;min-width:28px;border-radius:50%;border:2.5px solid #cbd5e1;background:#fff;cursor:pointer;transition:all .15s;flex-shrink:0;padding:0;position:relative}
@@ -1061,6 +1075,20 @@ body{padding-top:120px!important;padding-left:8px;padding-right:8px}
       <span>设为</span>
       <input type="number" id="cartBatchSetVal" min="0" step="1" value="1" onkeydown="if(event.key==='Enter'){event.preventDefault();batchQtySet();}"/>
       <button onclick="batchQtySet()" type="button" title="将选中项数量统一设置为该值（0 = 移除）">应用</button>
+    </div>
+    <span class="cbb-divider"></span>
+    <div class="cbb-disc">
+      <span class="cbb-disc-lbl">💸 折扣</span>
+      <button type="button" onclick="batchApplyDiscount(95)" title="选中项按95%收款（九五折）">95折</button>
+      <button type="button" onclick="batchApplyDiscount(90)" title="选中项按90%收款（九折）">9折</button>
+      <button type="button" onclick="batchApplyDiscount(85)" title="选中项按85%收款（八五折）">85折</button>
+      <button type="button" onclick="batchApplyDiscount(80)" title="选中项按80%收款（八折）">8折</button>
+      <div class="cbb-set">
+        <span>折%</span>
+        <input type="number" id="cartBatchDiscVal" min="1" max="100" step="1" value="90" title="折后百分比：90=打9折" onkeydown="if(event.key==='Enter'){event.preventDefault();batchApplyDiscountFromInput();}"/>
+        <button type="button" onclick="batchApplyDiscountFromInput()" title="按输入百分比给选中项打折（1~100，如90=打9折）">应用</button>
+      </div>
+      <button type="button" onclick="batchClearDiscount()" title="清除选中项的折扣，恢复原价">清</button>
     </div>
     <button class="cbb-close" onclick="toggleCartBatchMode()" title="退出批量模式" type="button">✕</button>
   </div>
@@ -2585,6 +2613,7 @@ function getItemPrice(item){
   var _base;
   if(item.customPrice!=null && item.customPrice>0) _base=item.customPrice;
   else _base=getProductPrice(item.product);
+  if(item.discount!=null && item.discount>0 && item.discount<1) _base=_base*item.discount;
   if(isTaxInclusive()){
     var _rate=getTaxRate();
     _base=_base*(1+_rate/100);
@@ -2641,7 +2670,8 @@ function loadCart(){
           product:p,
           invoice:(data[code]&&data[code].invoice!==undefined)?!!data[code].invoice:true,
           customPrice:(data[code]&&data[code].customPrice!=null&&data[code].customPrice>0)?parseFloat(data[code].customPrice):null,
-          isGift:(data[code]&&data[code].isGift===true)?true:false
+          isGift:(data[code]&&data[code].isGift===true)?true:false,
+          discount:(data[code]&&data[code].discount!=null&&data[code].discount>0&&data[code].discount<1)?parseFloat(data[code].discount):null
         };
       }
     });
@@ -2653,7 +2683,7 @@ function saveCart(){
   try{
     const data={};
     Object.keys(CART).forEach(function(code){
-      data[code]={qty:CART[code].qty,invoice:CART[code].invoice!==false,customPrice:(CART[code].customPrice!=null?CART[code].customPrice:null),isGift:!!CART[code].isGift};
+      data[code]={qty:CART[code].qty,invoice:CART[code].invoice!==false,customPrice:(CART[code].customPrice!=null?CART[code].customPrice:null),isGift:!!CART[code].isGift,discount:(CART[code].discount!=null?CART[code].discount:null)};
     });
     localStorage.setItem(CART_STORAGE_KEY,JSON.stringify(data));
   }catch(_){}
@@ -2813,15 +2843,19 @@ function renderCartPanelItems(){
     h+='<div class="cart-item-info">';
     h+='<div class="cart-item-name" title="'+esc(p.name)+'">'+esc(p.name)+'</div>';
     if(metaStr)h+='<div class="cart-item-meta">'+metaStr+'</div>';
+    var hasDisc=item.discount!=null && item.discount>0 && item.discount<1;
     var priceDisplay;
     if(item.isGift){
       priceDisplay='<span class="gift-tag">🎁 赠品</span>';
-    }else if(isCustomized){
-      priceDisplay='<span class="cp-orig">¥'+origPrice.toFixed(2)+'</span><span class="cp-badge">改</span>¥'+price.toFixed(2);
+    }else if(isCustomized||hasDisc){
+      priceDisplay='<span class="cp-orig">¥'+origPrice.toFixed(2)+'</span>';
+      if(isCustomized)priceDisplay+='<span class="cp-badge">改</span>';
+      if(hasDisc)priceDisplay+='<span class="cp-disc-badge">'+fmtDiscount(item.discount)+'</span>';
+      priceDisplay+='¥'+price.toFixed(2);
     }else{
       priceDisplay='¥'+price.toFixed(2);
     }
-    var subCls=(isCustomized&&!item.isGift?' customized':'')+(item.isGift?' gift':'');
+    var subCls=((isCustomized||hasDisc)&&!item.isGift?' customized':'')+(item.isGift?' gift':'');
     var giftBtnCls='gift-btn'+(item.isGift?' on':'');
     var giftTitle=item.isGift?'取消赠品':'标记为赠品';
     var subDisplay=item.isGift?'<span class="sub-amount" style="color:#7c3aed">赠品</span>':'<span class="sub-amount">= ¥'+subtotal.toFixed(2)+'</span>';
@@ -2866,7 +2900,7 @@ function updateCartBatchCount(){
     allChk.checked=count>0&&count===total;
     allChk.indeterminate=count>0&&count<total;
   }
-  document.querySelectorAll('.cart-batch-bar .cbb-actions button, .cart-batch-bar .cbb-set button').forEach(function(b){b.disabled=count===0});
+  document.querySelectorAll('.cart-batch-bar .cbb-actions button, .cart-batch-bar .cbb-set button, .cart-batch-bar .cbb-disc > button').forEach(function(b){b.disabled=count===0});
 }
 function toggleCartBatchItem(code,e){
   if(e){e.stopPropagation();e.preventDefault();}
@@ -2910,6 +2944,42 @@ function batchQtySet(){
     else CART[code].qty=v;
   });
   Object.keys(_cartBatchSelected).forEach(function(c){if(!CART[c])delete _cartBatchSelected[c]});
+  saveCart();
+  updateCartUI();
+  codes.forEach(function(c){updateCardUI(c)});
+  renderCartPanelItems();
+}
+
+/* ================= 批量折扣 ================= */
+function fmtDiscount(rate){
+  var fold=rate*10;                 // 0.88 -> 8.8
+  var r=Math.round(fold*10)/10;
+  if(Math.abs(r-Math.round(r))<0.01) return Math.round(r)+'折';
+  return r.toFixed(1)+'折';
+}
+function batchApplyDiscount(percent){
+  var codes=Object.keys(_cartBatchSelected).filter(function(c){return CART[c]});
+  if(!codes.length){alert('⚠️ 请先勾选要打折的产品');return;}
+  percent=parseFloat(percent);
+  if(isNaN(percent)||percent<=0||percent>100){alert('⚠️ 折扣百分比需在 1~100 之间（如 90 = 打9折）');return;}
+  codes.forEach(function(code){
+    if(percent>=100) delete CART[code].discount;
+    else CART[code].discount=percent/100;
+  });
+  saveCart();
+  updateCartUI();
+  codes.forEach(function(c){updateCardUI(c)});
+  renderCartPanelItems();
+}
+function batchApplyDiscountFromInput(){
+  var inp=('cartBatchDiscVal');
+  batchApplyDiscount(inp?inp.value:NaN);
+}
+function batchClearDiscount(){
+  var codes=Object.keys(_cartBatchSelected).filter(function(c){return CART[c]});
+  if(!codes.length){alert('⚠️ 请先勾选要操作的产品');return;}
+  var had=0;
+  codes.forEach(function(code){if(CART[code].discount!=null){delete CART[code].discount;had++}});
   saveCart();
   updateCartUI();
   codes.forEach(function(c){updateCardUI(c)});
